@@ -1,4 +1,4 @@
-package com.example.helmetai.helmet;
+package com.example.helmetai.common;
 
 import java.time.Instant;
 
@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
+
+import com.example.helmetai.detection.HelmetDetectionException;
 
 @RestControllerAdvice
 class GlobalExceptionHandler {

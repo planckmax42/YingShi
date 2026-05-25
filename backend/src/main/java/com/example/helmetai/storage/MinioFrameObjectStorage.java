@@ -1,4 +1,4 @@
-package com.example.helmetai.frame;
+package com.example.helmetai.storage;
 
 import java.io.ByteArrayInputStream;
 import java.time.OffsetDateTime;
@@ -8,7 +8,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import com.example.helmetai.helmet.HelmetDetectionException;
+import com.example.helmetai.config.FramePipelineProperties;
+import com.example.helmetai.detection.HelmetDetectionException;
 
 import io.minio.BucketExistsArgs;
 import io.minio.GetObjectArgs;

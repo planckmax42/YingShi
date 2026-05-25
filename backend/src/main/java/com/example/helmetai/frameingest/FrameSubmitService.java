@@ -1,4 +1,4 @@
-package com.example.helmetai.frame;
+package com.example.helmetai.frameingest;
 
 import java.time.OffsetDateTime;
 import java.util.Base64;
@@ -10,7 +10,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
-import com.example.helmetai.helmet.HelmetDetectionException;
+import com.example.helmetai.config.FramePipelineProperties;
+import com.example.helmetai.detection.HelmetDetectionException;
+import com.example.helmetai.messaging.FrameDetectionTask;
+import com.example.helmetai.storage.FrameObjectStorage;
+import com.example.helmetai.storage.StoredFrame;
 
 @Service
 public class FrameSubmitService {

@@ -1,4 +1,4 @@
-package com.example.helmetai.frame;
+package com.example.helmetai.detection;
 
 import java.util.Base64;
 
@@ -7,8 +7,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
-import com.example.helmetai.helmet.HelmetDetectionResponse;
-import com.example.helmetai.helmet.HelmetDetectionService;
+import com.example.helmetai.messaging.FrameDetectionTask;
+import com.example.helmetai.storage.FrameObjectStorage;
+
 
 @Service
 @ConditionalOnProperty(prefix = "frame-pipeline.inference", name = "provider", havingValue = "ys7", matchIfMissing = true)

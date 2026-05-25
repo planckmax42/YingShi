@@ -1,4 +1,4 @@
-package com.example.helmetai.helmet;
+package com.example.helmetai.detection;
 
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;

@@ -17,12 +17,16 @@ pnpm dev --host 127.0.0.1
 
 ```bash
 cd backend
-docker compose up -d
 export YS7_ACCESS_TOKEN="your_access_token"
+export ALIYUN_OSS_ENDPOINT="https://oss-cn-hangzhou.aliyuncs.com"
+export ALIYUN_OSS_ACCESS_KEY_ID="your_access_key_id"
+export ALIYUN_OSS_ACCESS_KEY_SECRET="your_access_key_secret"
+export ALIYUN_OSS_BUCKET="your_bucket"
 mvn spring-boot:run
 ```
 
-RabbitMQ management UI: `http://127.0.0.1:15672`, default `guest/guest`.
+The backend connects to local RabbitMQ at `127.0.0.1:5672` by default.
+RabbitMQ management UI is usually `http://127.0.0.1:15672`.
 
 ## IntelliJ IDEA
 
@@ -32,4 +36,3 @@ For the Spring Boot run configuration:
 - Main class: `com.example.helmetai.HelmetAiApplication`
 - Use classpath of module: `backend`
 - Working directory: `<repo>/backend`
-

@@ -1,4 +1,4 @@
-package com.example.helmetai.frame;
+package com.example.helmetai.frameingest;
 
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;

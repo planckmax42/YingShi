@@ -11,8 +11,14 @@ frame-pipeline:
   inference:
     provider: ys7
   storage:
-    provider: ${FRAME_STORAGE_PROVIDER:local}
+    provider: ${FRAME_STORAGE_PROVIDER:aliyun-oss}
     local-dir: ${FRAME_STORAGE_LOCAL_DIR:data/frames}
+    aliyun-oss:
+      endpoint: ${ALIYUN_OSS_ENDPOINT:}
+      access-key-id: ${ALIYUN_OSS_ACCESS_KEY_ID:}
+      access-key-secret: ${ALIYUN_OSS_ACCESS_KEY_SECRET:}
+      bucket: ${ALIYUN_OSS_BUCKET:}
+      key-prefix: ${ALIYUN_OSS_KEY_PREFIX:helmet-frames}
     minio:
       endpoint: ${MINIO_ENDPOINT:http://127.0.0.1:9000}
       access-key: ${MINIO_ACCESS_KEY:}

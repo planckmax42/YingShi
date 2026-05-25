@@ -1,4 +1,4 @@
-package com.example.helmetai.helmet;
+package com.example.helmetai.detection;
 
 import org.springframework.boot.web.client.ClientHttpRequestFactories;
 import org.springframework.boot.web.client.ClientHttpRequestFactorySettings;

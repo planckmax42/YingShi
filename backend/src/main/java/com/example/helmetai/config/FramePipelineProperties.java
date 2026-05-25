@@ -1,4 +1,4 @@
-package com.example.helmetai.frame;
+package com.example.helmetai.config;
 
 import java.time.Duration;
 
@@ -27,8 +27,9 @@ public class FramePipelineProperties {
     }
 
     public static class Storage {
-        private String provider = "local";
+        private String provider = "aliyun-oss";
         private String localDir = "data/frames";
+        private AliyunOss aliyunOss = new AliyunOss();
         private Minio minio = new Minio();
 
         public String getProvider() {
@@ -47,12 +48,68 @@ public class FramePipelineProperties {
             this.localDir = localDir;
         }
 
+        public AliyunOss getAliyunOss() {
+            return aliyunOss;
+        }
+
+        public void setAliyunOss(AliyunOss aliyunOss) {
+            this.aliyunOss = aliyunOss;
+        }
+
         public Minio getMinio() {
             return minio;
         }
 
         public void setMinio(Minio minio) {
             this.minio = minio;
+        }
+    }
+
+    public static class AliyunOss {
+        private String endpoint = "";
+        private String accessKeyId = "";
+        private String accessKeySecret = "";
+        private String bucket = "";
+        private String keyPrefix = "helmet-frames";
+
+        public String getEndpoint() {
+            return endpoint;
+        }
+
+        public void setEndpoint(String endpoint) {
+            this.endpoint = endpoint;
+        }
+
+        public String getAccessKeyId() {
+            return accessKeyId;
+        }
+
+        public void setAccessKeyId(String accessKeyId) {
+            this.accessKeyId = accessKeyId;
+        }
+
+        public String getAccessKeySecret() {
+            return accessKeySecret;
+        }
+
+        public void setAccessKeySecret(String accessKeySecret) {
+            this.accessKeySecret = accessKeySecret;
+        }
+
+        public String getBucket() {
+            return bucket;
+        }
+
+        public void setBucket(String bucket) {
+            this.bucket = bucket;
+        }
+
+        public String getKeyPrefix() {
+            return keyPrefix;
+        }
+
+        public void setKeyPrefix(String keyPrefix) {
+            this.keyPrefix = keyPrefix;
         }
     }
 

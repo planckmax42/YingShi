@@ -1,4 +1,4 @@
-package com.example.helmetai.helmet;
+package com.example.helmetai.detection;
 
 import java.util.List;
 

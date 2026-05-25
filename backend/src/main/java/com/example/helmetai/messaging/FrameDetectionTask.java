@@ -1,4 +1,4 @@
-package com.example.helmetai.frame;
+package com.example.helmetai.messaging;
 
 import java.time.OffsetDateTime;
 

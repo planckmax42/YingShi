@@ -1,4 +1,4 @@
-package com.example.helmetai.helmet;
+package com.example.helmetai.detection;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;

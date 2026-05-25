@@ -1,4 +1,4 @@
-package com.example.helmetai.frame;
+package com.example.helmetai.storage;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -10,7 +10,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import com.example.helmetai.helmet.HelmetDetectionException;
+import com.example.helmetai.config.FramePipelineProperties;
+import com.example.helmetai.detection.HelmetDetectionException;
 
 @Service
 @ConditionalOnProperty(prefix = "frame-pipeline.storage", name = "provider", havingValue = "local", matchIfMissing = true)

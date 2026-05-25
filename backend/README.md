@@ -6,6 +6,10 @@ Spring Boot proxy for the YS7 helmet detection API.
 
 ```bash
 export YS7_ACCESS_TOKEN="your_access_token"
+export ALIYUN_OSS_ENDPOINT="https://oss-cn-hangzhou.aliyuncs.com"
+export ALIYUN_OSS_ACCESS_KEY_ID="your_access_key_id"
+export ALIYUN_OSS_ACCESS_KEY_SECRET="your_access_key_secret"
+export ALIYUN_OSS_BUCKET="your_bucket"
 mvn spring-boot:run
 ```
 
@@ -13,25 +17,24 @@ Default port: `8088`.
 
 ## Frame Queue Pipeline
 
-Start RabbitMQ and optional MinIO:
+The backend uses local RabbitMQ by default:
 
-```bash
-docker compose up -d
+```text
+host: 127.0.0.1
+port: 5672
+username: guest
+password: guest
 ```
 
-RabbitMQ management UI: `http://127.0.0.1:15672`, default `guest/guest`.
-
-By default, accepted frames are stored on local disk under `data/frames`.
-To use MinIO object storage instead:
+Accepted frames are stored in Aliyun OSS by default:
 
 ```bash
-export FRAME_STORAGE_PROVIDER=minio
-export MINIO_ENDPOINT=http://127.0.0.1:9000
-export MINIO_ACCESS_KEY=minioadmin
-export MINIO_SECRET_KEY=minioadmin
-export MINIO_BUCKET=helmet-frames
-export YS7_ACCESS_TOKEN="your_access_token"
-mvn spring-boot:run
+export FRAME_STORAGE_PROVIDER=aliyun-oss
+export ALIYUN_OSS_ENDPOINT="https://oss-cn-hangzhou.aliyuncs.com"
+export ALIYUN_OSS_ACCESS_KEY_ID="your_access_key_id"
+export ALIYUN_OSS_ACCESS_KEY_SECRET="your_access_key_secret"
+export ALIYUN_OSS_BUCKET="your_bucket"
+export ALIYUN_OSS_KEY_PREFIX="helmet-frames"
 ```
 
 Submit a filtered frame task:
