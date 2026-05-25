@@ -1,0 +1,47 @@
+server:
+  port: 8088
+
+helmet-ai:
+  endpoint: https://open.ys7.com/api/lapp/intelligence/target/analysis
+  access-token: ${YS7_ACCESS_TOKEN:${HELMET_AI_ACCESS_TOKEN:}}
+  connect-timeout: 5s
+  read-timeout: 20s
+
+frame-pipeline:
+  inference:
+    provider: ys7
+  storage:
+    provider: ${FRAME_STORAGE_PROVIDER:local}
+    local-dir: ${FRAME_STORAGE_LOCAL_DIR:data/frames}
+    minio:
+      endpoint: ${MINIO_ENDPOINT:http://127.0.0.1:9000}
+      access-key: ${MINIO_ACCESS_KEY:}
+      secret-key: ${MINIO_SECRET_KEY:}
+      bucket: ${MINIO_BUCKET:helmet-frames}
+  rabbit:
+    exchange: ${FRAME_RABBIT_EXCHANGE:helmet.frame.exchange}
+    queue: ${FRAME_RABBIT_QUEUE:helmet.frame.detect}
+    routing-key: ${FRAME_RABBIT_ROUTING_KEY:helmet.frame.detect}
+    dead-letter-exchange: ${FRAME_RABBIT_DLX:helmet.frame.dlx}
+    dead-letter-queue: ${FRAME_RABBIT_DLQ:helmet.frame.detect.dlq}
+    dead-letter-routing-key: ${FRAME_RABBIT_DLQ_ROUTING_KEY:helmet.frame.detect.dlq}
+    message-ttl: ${FRAME_RABBIT_MESSAGE_TTL:10s}
+
+spring:
+  rabbitmq:
+    host: ${RABBITMQ_HOST:127.0.0.1}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          max-interval: 3s
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 2MB
