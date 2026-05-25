@@ -27,6 +27,8 @@ mvn spring-boot:run
 
 The backend connects to local RabbitMQ at `127.0.0.1:5672` by default.
 RabbitMQ management UI is usually `http://127.0.0.1:15672`.
+Submitted frames are first staged under `<repo>/pictures`, then uploaded to
+OSS only after the RabbitMQ consumer finishes detection successfully.
 
 ## IntelliJ IDEA
 

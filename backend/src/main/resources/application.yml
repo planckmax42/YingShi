@@ -12,6 +12,7 @@ frame-pipeline:
     provider: ys7
   storage:
     provider: ${FRAME_STORAGE_PROVIDER:aliyun-oss}
+    staging-dir: ${FRAME_STAGING_DIR:pictures}
     local-dir: ${FRAME_STORAGE_LOCAL_DIR:data/frames}
     aliyun-oss:
       endpoint: ${ALIYUN_OSS_ENDPOINT:}

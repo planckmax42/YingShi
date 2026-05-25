@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 
 import com.example.helmetai.messaging.FrameDetectionTask;
 import com.example.helmetai.storage.FrameObjectStorage;
+import com.example.helmetai.storage.FrameStagingStorage;
 
 
 @Service
@@ -17,26 +18,35 @@ class Ys7FrameInferenceConsumer implements FrameInferenceConsumer {
 
     private static final Logger logger = LoggerFactory.getLogger(Ys7FrameInferenceConsumer.class);
 
-    private final FrameObjectStorage storage;
+    private final FrameStagingStorage stagingStorage;
+    private final FrameObjectStorage objectStorage;
     private final HelmetDetectionService helmetDetectionService;
 
-    Ys7FrameInferenceConsumer(FrameObjectStorage storage, HelmetDetectionService helmetDetectionService) {
-        this.storage = storage;
+    Ys7FrameInferenceConsumer(
+            FrameStagingStorage stagingStorage,
+            FrameObjectStorage objectStorage,
+            HelmetDetectionService helmetDetectionService
+    ) {
+        this.stagingStorage = stagingStorage;
+        this.objectStorage = objectStorage;
         this.helmetDetectionService = helmetDetectionService;
     }
 
     @Override
     public void consume(FrameDetectionTask task) {
-        byte[] imageBytes = storage.read(task.objectKey());
+        byte[] imageBytes = stagingStorage.read(task.objectKey());
         String imageBase64 = Base64.getEncoder().encodeToString(imageBytes);
         HelmetDetectionResponse response = helmetDetectionService.detectBase64(imageBase64, task.accessToken());
+        var storedFrame = objectStorage.save(task.frameId(), task.cameraId(), task.capturedAt(), imageBytes);
+        stagingStorage.deleteQuietly(task.objectKey());
         logger.info(
-                "frame detection finished frameId={} cameraId={} code={} targetCount={} violation={}",
+                "frame detection finished frameId={} cameraId={} code={} targetCount={} violation={} storedUri={}",
                 task.frameId(),
                 task.cameraId(),
                 response.code(),
                 response.targetCount(),
-                response.hasViolation()
+                response.hasViolation(),
+                storedFrame.objectUri()
         );
     }
 }

@@ -15,6 +15,10 @@ const FRAME_SIGNATURE_WIDTH = 32;
 const FRAME_SIGNATURE_HEIGHT = 18;
 const FRAME_CHANGE_THRESHOLD = 8;
 const FORCE_SAMPLE_INTERVAL_MS = 10_000;
+const FRAME_VALIDATION_WIDTH = 32;
+const FRAME_VALIDATION_HEIGHT = 18;
+const MIN_FRAME_AVERAGE_LUMA = 8;
+const MIN_FRAME_LUMA_VARIANCE = 5;
 const defaultEzopenAccessToken =
   ((import.meta as any).env?.VITE_EZOPEN_ACCESS_TOKEN as string | undefined) ||
   "";
@@ -90,6 +94,158 @@ const averagePixelDiff = (
     total += Math.abs(current[index] - previous[index]);
   }
   return total / current.length;
+};
+
+const getElementArea = (element: HTMLCanvasElement | HTMLVideoElement) => {
+  if (element instanceof HTMLCanvasElement) {
+    return element.width * element.height;
+  }
+  return element.videoWidth * element.videoHeight;
+};
+
+const getElementSize = (element: HTMLCanvasElement | HTMLVideoElement) => {
+  if (element instanceof HTMLCanvasElement) {
+    return { width: element.width, height: element.height };
+  }
+  return { width: element.videoWidth, height: element.videoHeight };
+};
+
+const getFrameStats = (
+  source: HTMLCanvasElement | HTMLVideoElement,
+  width: number,
+  height: number,
+) => {
+  const canvas = document.createElement("canvas");
+  canvas.width = FRAME_VALIDATION_WIDTH;
+  canvas.height = FRAME_VALIDATION_HEIGHT;
+
+  const context = canvas.getContext("2d");
+  if (!context) {
+    throw new Error("无法创建抽帧校验画布");
+  }
+
+  context.drawImage(
+    source,
+    0,
+    0,
+    width,
+    height,
+    0,
+    0,
+    FRAME_VALIDATION_WIDTH,
+    FRAME_VALIDATION_HEIGHT,
+  );
+
+  const pixels = context.getImageData(
+    0,
+    0,
+    FRAME_VALIDATION_WIDTH,
+    FRAME_VALIDATION_HEIGHT,
+  ).data;
+
+  let lumaTotal = 0;
+  let lumaSquaredTotal = 0;
+  const pixelCount = pixels.length / 4;
+
+  for (let index = 0; index < pixels.length; index += 4) {
+    const luma =
+      0.299 * pixels[index] +
+      0.587 * pixels[index + 1] +
+      0.114 * pixels[index + 2];
+    lumaTotal += luma;
+    lumaSquaredTotal += luma * luma;
+  }
+
+  const averageLuma = lumaTotal / pixelCount;
+  const variance = lumaSquaredTotal / pixelCount - averageLuma * averageLuma;
+  return { averageLuma, variance };
+};
+
+const captureVisiblePlayerFrameBase64 = () => {
+  const sources = Array.from(
+    document.querySelectorAll<HTMLCanvasElement | HTMLVideoElement>(
+      "#player-container canvas, #player-container video",
+    ),
+  )
+    .filter((element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && getElementArea(element) > 0;
+    })
+    .sort((left, right) => getElementArea(right) - getElementArea(left));
+
+  if (sources.length === 0) {
+    throw new Error("未找到可抽帧的视频画面");
+  }
+
+  for (const source of sources) {
+    const { width, height } = getElementSize(source);
+    const stats = getFrameStats(source, width, height);
+    if (
+      stats.averageLuma < MIN_FRAME_AVERAGE_LUMA ||
+      stats.variance < MIN_FRAME_LUMA_VARIANCE
+    ) {
+      continue;
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+
+    const context = canvas.getContext("2d");
+    if (!context) {
+      throw new Error("无法创建抽帧画布");
+    }
+
+    context.drawImage(source, 0, 0, width, height);
+    return canvas
+      .toDataURL("image/jpeg", 0.85)
+      .replace(/^data:image\/\w+;base64,/, "");
+  }
+
+  throw new Error("当前视频帧为空，已跳过本次抽帧");
+};
+
+const validateFrameBase64 = async (imageBase64: string) => {
+  const image = new Image();
+  await new Promise<void>((resolve, reject) => {
+    image.onload = () => resolve();
+    image.onerror = () => reject(new Error("抽帧图片校验失败"));
+    image.src = toImageDataUrl(imageBase64);
+  });
+
+  const canvas = document.createElement("canvas");
+  canvas.width = FRAME_VALIDATION_WIDTH;
+  canvas.height = FRAME_VALIDATION_HEIGHT;
+
+  const context = canvas.getContext("2d");
+  if (!context) {
+    throw new Error("无法创建抽帧校验画布");
+  }
+
+  context.drawImage(image, 0, 0, FRAME_VALIDATION_WIDTH, FRAME_VALIDATION_HEIGHT);
+  const pixels = context.getImageData(
+    0,
+    0,
+    FRAME_VALIDATION_WIDTH,
+    FRAME_VALIDATION_HEIGHT,
+  ).data;
+  let lumaTotal = 0;
+  let lumaSquaredTotal = 0;
+  const pixelCount = pixels.length / 4;
+  for (let index = 0; index < pixels.length; index += 4) {
+    const luma =
+      0.299 * pixels[index] +
+      0.587 * pixels[index + 1] +
+      0.114 * pixels[index + 2];
+    lumaTotal += luma;
+    lumaSquaredTotal += luma * luma;
+  }
+  const averageLuma = lumaTotal / pixelCount;
+  const variance = lumaSquaredTotal / pixelCount - averageLuma * averageLuma;
+  if (averageLuma < MIN_FRAME_AVERAGE_LUMA || variance < MIN_FRAME_LUMA_VARIANCE) {
+    throw new Error("当前视频帧为空，已跳过本次抽帧");
+  }
+  return imageBase64;
 };
 
 const Player = () => {
@@ -304,59 +460,12 @@ const Player = () => {
     }
   }, []);
 
-  const normalizeCaptureBase64 = (captureInfo: any) => {
-    const value =
-      captureInfo?.base64 ||
-      captureInfo?.data?.base64 ||
-      captureInfo?.data ||
-      captureInfo;
-
-    if (typeof value !== "string") {
-      return "";
+  const captureFrameBase64 = useCallback(async () => {
+    if (!player.current) {
+      throw new Error("播放器未初始化");
     }
 
-    return value.replace(/^data:image\/\w+;base64,/, "");
-  };
-
-  const captureFrameBase64 = useCallback(() => {
-    return new Promise<string>((resolve, reject) => {
-      if (!player.current) {
-        reject(new Error("播放器未初始化"));
-        return;
-      }
-
-      let settled = false;
-      const timeoutId = window.setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          reject(new Error("抽帧超时"));
-        }
-      }, 5000);
-
-      const finish = (captureInfo: any) => {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        window.clearTimeout(timeoutId);
-
-        const base64 = normalizeCaptureBase64(captureInfo);
-        if (!base64) {
-          reject(new Error("未获取到截图数据"));
-          return;
-        }
-
-        resolve(base64);
-      };
-
-      try {
-        player.current.capturePicture("default", finish);
-      } catch (error) {
-        settled = true;
-        window.clearTimeout(timeoutId);
-        reject(error);
-      }
-    });
+    return validateFrameBase64(captureVisiblePlayerFrameBase64());
   }, []);
 
   const detectCurrentFrame = useCallback(async () => {

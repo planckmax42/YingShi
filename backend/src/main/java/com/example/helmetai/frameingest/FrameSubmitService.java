@@ -13,7 +13,7 @@ import org.springframework.util.StringUtils;
 import com.example.helmetai.config.FramePipelineProperties;
 import com.example.helmetai.detection.HelmetDetectionException;
 import com.example.helmetai.messaging.FrameDetectionTask;
-import com.example.helmetai.storage.FrameObjectStorage;
+import com.example.helmetai.storage.FrameStagingStorage;
 import com.example.helmetai.storage.StoredFrame;
 
 @Service
@@ -21,16 +21,16 @@ public class FrameSubmitService {
 
     private static final int MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 
-    private final FrameObjectStorage storage;
+    private final FrameStagingStorage stagingStorage;
     private final RabbitTemplate rabbitTemplate;
     private final FramePipelineProperties properties;
 
     public FrameSubmitService(
-            FrameObjectStorage storage,
+            FrameStagingStorage stagingStorage,
             RabbitTemplate rabbitTemplate,
             FramePipelineProperties properties
     ) {
-        this.storage = storage;
+        this.stagingStorage = stagingStorage;
         this.rabbitTemplate = rabbitTemplate;
         this.properties = properties;
     }
@@ -39,7 +39,7 @@ public class FrameSubmitService {
         OffsetDateTime capturedAt = request.capturedAt() == null ? OffsetDateTime.now() : request.capturedAt();
         String frameId = UUID.randomUUID().toString();
         byte[] imageBytes = decodeImage(request.imageBase64());
-        StoredFrame storedFrame = storage.save(frameId, request.cameraId(), capturedAt, imageBytes);
+        StoredFrame storedFrame = stagingStorage.save(frameId, request.cameraId(), capturedAt, imageBytes);
 
         FrameDetectionTask task = new FrameDetectionTask(
                 frameId,
@@ -55,6 +55,7 @@ public class FrameSubmitService {
             var rabbit = properties.getRabbit();
             rabbitTemplate.convertAndSend(rabbit.getExchange(), rabbit.getRoutingKey(), task);
         } catch (AmqpException ex) {
+            stagingStorage.deleteQuietly(storedFrame.objectKey());
             throw new HelmetDetectionException(HttpStatus.SERVICE_UNAVAILABLE, "抽帧任务入队失败，请检查 RabbitMQ");
         }
 

@@ -26,10 +26,12 @@ username: guest
 password: guest
 ```
 
-Accepted frames are stored in Aliyun OSS by default:
+Accepted frames are staged on local disk first, then uploaded to Aliyun OSS by
+the RabbitMQ consumer after detection succeeds:
 
 ```bash
 export FRAME_STORAGE_PROVIDER=aliyun-oss
+export FRAME_STAGING_DIR="pictures"
 export ALIYUN_OSS_ENDPOINT="https://oss-cn-hangzhou.aliyuncs.com"
 export ALIYUN_OSS_ACCESS_KEY_ID="your_access_key_id"
 export ALIYUN_OSS_ACCESS_KEY_SECRET="your_access_key_secret"
@@ -49,9 +51,11 @@ curl -X POST http://127.0.0.1:8088/api/frames \
   }'
 ```
 
-The API stores the frame, publishes a RabbitMQ task to `helmet.frame.detect`,
-and the current consumer calls the YS7 API. Replace `FrameInferenceConsumer`
-when switching to local inference.
+The API stores the frame under `FRAME_STAGING_DIR`, publishes a RabbitMQ task
+to `helmet.frame.detect`, and the current consumer reads the staged file, calls
+the YS7 API, uploads the image to OSS after successful detection, then deletes
+the local staged file. Replace `FrameInferenceConsumer` when switching to local
+inference.
 
 ## Multipart Upload
 

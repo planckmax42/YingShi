@@ -29,6 +29,7 @@ public class FramePipelineProperties {
     public static class Storage {
         private String provider = "aliyun-oss";
         private String localDir = "data/frames";
+        private String stagingDir = "pictures";
         private AliyunOss aliyunOss = new AliyunOss();
         private Minio minio = new Minio();
 
@@ -46,6 +47,14 @@ public class FramePipelineProperties {
 
         public void setLocalDir(String localDir) {
             this.localDir = localDir;
+        }
+
+        public String getStagingDir() {
+            return stagingDir;
+        }
+
+        public void setStagingDir(String stagingDir) {
+            this.stagingDir = stagingDir;
         }
 
         public AliyunOss getAliyunOss() {
