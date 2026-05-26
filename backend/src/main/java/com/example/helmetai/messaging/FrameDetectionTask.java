@@ -8,6 +8,7 @@ public record FrameDetectionTask(
         OffsetDateTime capturedAt,
         String objectKey,
         String objectUri,
+        String storage,
         String reason,
         String accessToken
 ) {

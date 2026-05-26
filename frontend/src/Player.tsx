@@ -10,6 +10,13 @@ type HelmetDetectionSummary = {
   targetCount: number;
 };
 
+type UploadedFrame = {
+  frameId: string;
+  cameraId: string;
+  objectKey: string;
+  objectUri: string;
+};
+
 const CAMERA_ID = "SITE_02_HQ";
 const FRAME_SIGNATURE_WIDTH = 32;
 const FRAME_SIGNATURE_HEIGHT = 18;
@@ -23,61 +30,83 @@ const defaultEzopenAccessToken =
   ((import.meta as any).env?.VITE_EZOPEN_ACCESS_TOKEN as string | undefined) ||
   "";
 
-const toImageDataUrl = (imageBase64: string) => {
-  if (imageBase64.startsWith("data:")) {
-    return imageBase64;
-  }
-  return `data:image/jpeg;base64,${imageBase64}`;
+const loadImageFromBlob = (imageBlob: Blob) => {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    const objectUrl = URL.createObjectURL(imageBlob);
+
+    image.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(image);
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("抽帧图片读取失败"));
+    };
+    image.src = objectUrl;
+  });
 };
 
-const createFrameSignature = (imageBase64: string) => {
+const canvasToJpegBlob = (canvas: HTMLCanvasElement) => {
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (blob) {
+          resolve(blob);
+          return;
+        }
+        reject(new Error("抽帧图片编码失败"));
+      },
+      "image/jpeg",
+      0.85,
+    );
+  });
+};
+
+const createFrameSignature = async (imageBlob: Blob) => {
+  const image = await loadImageFromBlob(imageBlob);
   return new Promise<Uint8ClampedArray>((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = FRAME_SIGNATURE_WIDTH;
-      canvas.height = FRAME_SIGNATURE_HEIGHT;
+    const canvas = document.createElement("canvas");
+    canvas.width = FRAME_SIGNATURE_WIDTH;
+    canvas.height = FRAME_SIGNATURE_HEIGHT;
 
-      const context = canvas.getContext("2d");
-      if (!context) {
-        reject(new Error("无法创建抽帧分析画布"));
-        return;
-      }
+    const context = canvas.getContext("2d");
+    if (!context) {
+      reject(new Error("无法创建抽帧分析画布"));
+      return;
+    }
 
-      context.drawImage(
-        image,
-        0,
-        0,
-        FRAME_SIGNATURE_WIDTH,
-        FRAME_SIGNATURE_HEIGHT,
+    context.drawImage(
+      image,
+      0,
+      0,
+      FRAME_SIGNATURE_WIDTH,
+      FRAME_SIGNATURE_HEIGHT,
+    );
+    const pixels = context.getImageData(
+      0,
+      0,
+      FRAME_SIGNATURE_WIDTH,
+      FRAME_SIGNATURE_HEIGHT,
+    ).data;
+    const signature = new Uint8ClampedArray(
+      FRAME_SIGNATURE_WIDTH * FRAME_SIGNATURE_HEIGHT,
+    );
+
+    for (
+      let sourceIndex = 0, targetIndex = 0;
+      sourceIndex < pixels.length;
+      sourceIndex += 4, targetIndex += 1
+    ) {
+      signature[targetIndex] = Math.round(
+        (pixels[sourceIndex] +
+          pixels[sourceIndex + 1] +
+          pixels[sourceIndex + 2]) /
+          3,
       );
-      const pixels = context.getImageData(
-        0,
-        0,
-        FRAME_SIGNATURE_WIDTH,
-        FRAME_SIGNATURE_HEIGHT,
-      ).data;
-      const signature = new Uint8ClampedArray(
-        FRAME_SIGNATURE_WIDTH * FRAME_SIGNATURE_HEIGHT,
-      );
+    }
 
-      for (
-        let sourceIndex = 0, targetIndex = 0;
-        sourceIndex < pixels.length;
-        sourceIndex += 4, targetIndex += 1
-      ) {
-        signature[targetIndex] = Math.round(
-          (pixels[sourceIndex] +
-            pixels[sourceIndex + 1] +
-            pixels[sourceIndex + 2]) /
-            3,
-        );
-      }
-
-      resolve(signature);
-    };
-    image.onerror = () => reject(new Error("抽帧图片分析失败"));
-    image.src = toImageDataUrl(imageBase64);
+    resolve(signature);
   });
 };
 
@@ -161,7 +190,7 @@ const getFrameStats = (
   return { averageLuma, variance };
 };
 
-const captureVisiblePlayerFrameBase64 = () => {
+const captureVisiblePlayerFrameBlob = async () => {
   const sources = Array.from(
     document.querySelectorAll<HTMLCanvasElement | HTMLVideoElement>(
       "#player-container canvas, #player-container video",
@@ -197,21 +226,14 @@ const captureVisiblePlayerFrameBase64 = () => {
     }
 
     context.drawImage(source, 0, 0, width, height);
-    return canvas
-      .toDataURL("image/jpeg", 0.85)
-      .replace(/^data:image\/\w+;base64,/, "");
+    return canvasToJpegBlob(canvas);
   }
 
   throw new Error("当前视频帧为空，已跳过本次抽帧");
 };
 
-const validateFrameBase64 = async (imageBase64: string) => {
-  const image = new Image();
-  await new Promise<void>((resolve, reject) => {
-    image.onload = () => resolve();
-    image.onerror = () => reject(new Error("抽帧图片校验失败"));
-    image.src = toImageDataUrl(imageBase64);
-  });
+const validateFrameBlob = async (imageBlob: Blob) => {
+  const image = await loadImageFromBlob(imageBlob);
 
   const canvas = document.createElement("canvas");
   canvas.width = FRAME_VALIDATION_WIDTH;
@@ -245,7 +267,26 @@ const validateFrameBase64 = async (imageBase64: string) => {
   if (averageLuma < MIN_FRAME_AVERAGE_LUMA || variance < MIN_FRAME_LUMA_VARIANCE) {
     throw new Error("当前视频帧为空，已跳过本次抽帧");
   }
-  return imageBase64;
+  return imageBlob;
+};
+
+const uploadFrameObject = async (imageBlob: Blob, capturedAt: string) => {
+  const formData = new FormData();
+  formData.append("cameraId", CAMERA_ID);
+  formData.append("capturedAt", capturedAt);
+  formData.append("image", imageBlob, "frame.jpg");
+
+  const response = await fetch("http://127.0.0.1:8088/api/frames/upload", {
+    method: "POST",
+    body: formData,
+  });
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "抽帧图片上传失败");
+  }
+
+  return result as UploadedFrame;
 };
 
 const Player = () => {
@@ -460,12 +501,12 @@ const Player = () => {
     }
   }, []);
 
-  const captureFrameBase64 = useCallback(async () => {
+  const captureFrameBlob = useCallback(async () => {
     if (!player.current) {
       throw new Error("播放器未初始化");
     }
 
-    return validateFrameBase64(captureVisiblePlayerFrameBase64());
+    return validateFrameBlob(await captureVisiblePlayerFrameBlob());
   }, []);
 
   const detectCurrentFrame = useCallback(async () => {
@@ -477,8 +518,8 @@ const Player = () => {
     setDetecting(true);
 
     try {
-      const imageBase64 = await captureFrameBase64();
-      const signature = await createFrameSignature(imageBase64);
+      const imageBlob = await captureFrameBlob();
+      const signature = await createFrameSignature(imageBlob);
       const diff = averagePixelDiff(signature, lastFrameSignatureRef.current);
       const now = Date.now();
       const shouldForceSample =
@@ -492,15 +533,19 @@ const Player = () => {
 
       lastFrameSubmittedAtRef.current = now;
       const accessToken = accessTokenRef.current?.value.trim();
+      const capturedAt = new Date().toISOString();
+      const uploadedFrame = await uploadFrameObject(imageBlob, capturedAt);
       const response = await fetch("http://127.0.0.1:8088/api/frames", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
+          frameId: uploadedFrame.frameId,
           cameraId: CAMERA_ID,
-          imageBase64,
-          capturedAt: new Date().toISOString(),
+          objectKey: uploadedFrame.objectKey,
+          objectUri: uploadedFrame.objectUri,
+          capturedAt,
           reason:
             diff < FRAME_CHANGE_THRESHOLD && shouldForceSample
               ? "force_sample"
@@ -533,7 +578,7 @@ const Player = () => {
       detectionInFlightRef.current = false;
       setDetecting(false);
     }
-  }, [captureFrameBase64]);
+  }, [captureFrameBlob]);
 
   const stopFrameDetection = useCallback(() => {
     if (frameDetectionTimerRef.current !== null) {

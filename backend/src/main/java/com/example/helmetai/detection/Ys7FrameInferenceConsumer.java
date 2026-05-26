@@ -17,6 +17,7 @@ import com.example.helmetai.storage.FrameStagingStorage;
 class Ys7FrameInferenceConsumer implements FrameInferenceConsumer {
 
     private static final Logger logger = LoggerFactory.getLogger(Ys7FrameInferenceConsumer.class);
+    private static final String STORAGE_OBJECT = "object";
 
     private final FrameStagingStorage stagingStorage;
     private final FrameObjectStorage objectStorage;
@@ -34,11 +35,18 @@ class Ys7FrameInferenceConsumer implements FrameInferenceConsumer {
 
     @Override
     public void consume(FrameDetectionTask task) {
-        byte[] imageBytes = stagingStorage.read(task.objectKey());
+        boolean objectStored = STORAGE_OBJECT.equals(task.storage());
+        byte[] imageBytes = objectStored
+                ? objectStorage.read(task.objectKey())
+                : stagingStorage.read(task.objectKey());
         String imageBase64 = Base64.getEncoder().encodeToString(imageBytes);
         HelmetDetectionResponse response = helmetDetectionService.detectBase64(imageBase64, task.accessToken());
-        var storedFrame = objectStorage.save(task.frameId(), task.cameraId(), task.capturedAt(), imageBytes);
-        stagingStorage.deleteQuietly(task.objectKey());
+        String storedUri = objectStored
+                ? task.objectUri()
+                : objectStorage.save(task.frameId(), task.cameraId(), task.capturedAt(), imageBytes).objectUri();
+        if (!objectStored) {
+            stagingStorage.deleteQuietly(task.objectKey());
+        }
         logger.info(
                 "frame detection finished frameId={} cameraId={} code={} targetCount={} violation={} storedUri={}",
                 task.frameId(),
@@ -46,7 +54,7 @@ class Ys7FrameInferenceConsumer implements FrameInferenceConsumer {
                 response.code(),
                 response.targetCount(),
                 response.hasViolation(),
-                storedFrame.objectUri()
+                storedUri
         );
     }
 }

@@ -39,23 +39,32 @@ export ALIYUN_OSS_BUCKET="your_bucket"
 export ALIYUN_OSS_KEY_PREFIX="helmet-frames"
 ```
 
-Submit a filtered frame task:
+Upload a filtered frame to object storage:
+
+```bash
+curl -X POST http://127.0.0.1:8088/api/frames/upload \
+  -F "cameraId=SITE_02_HQ" \
+  -F "image=@/path/to/frame.jpg"
+```
+
+Then submit a detection task with the returned object metadata:
 
 ```bash
 curl -X POST http://127.0.0.1:8088/api/frames \
   -H "Content-Type: application/json" \
   -d '{
+    "frameId": "returned-frame-id",
     "cameraId": "SITE_02_HQ",
-    "imageBase64": "...",
+    "objectKey": "returned-object-key",
+    "objectUri": "returned-object-uri",
     "reason": "motion_changed"
   }'
 ```
 
-The API stores the frame under `FRAME_STAGING_DIR`, publishes a RabbitMQ task
-to `helmet.frame.detect`, and the current consumer reads the staged file, calls
-the YS7 API, uploads the image to OSS after successful detection, then deletes
-the local staged file. Replace `FrameInferenceConsumer` when switching to local
-inference.
+The API publishes a RabbitMQ task to `helmet.frame.detect`. The current consumer
+reads the frame from the configured object storage, calls the YS7 API, and keeps
+the stored object for later inspection. Replace `FrameInferenceConsumer` when
+switching to local inference.
 
 ## Multipart Upload
 

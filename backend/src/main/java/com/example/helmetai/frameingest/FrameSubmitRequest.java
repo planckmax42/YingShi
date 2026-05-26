@@ -6,7 +6,10 @@ import jakarta.validation.constraints.NotBlank;
 
 public record FrameSubmitRequest(
         @NotBlank String cameraId,
-        @NotBlank String imageBase64,
+        String frameId,
+        String imageBase64,
+        String objectKey,
+        String objectUri,
         OffsetDateTime capturedAt,
         String reason,
         String accessToken
