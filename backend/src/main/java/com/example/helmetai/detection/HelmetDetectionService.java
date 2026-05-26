@@ -6,6 +6,7 @@ import java.util.Base64;
 import java.util.List;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -18,6 +19,7 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
+@RequiredArgsConstructor
 public class HelmetDetectionService {
 
     private static final Logger logger = LoggerFactory.getLogger(HelmetDetectionService.class);
@@ -25,11 +27,6 @@ public class HelmetDetectionService {
 
     private final RestClient ys7RestClient;
     private final HelmetAiProperties properties;
-
-    public HelmetDetectionService(RestClient ys7RestClient, HelmetAiProperties properties) {
-        this.ys7RestClient = ys7RestClient;
-        this.properties = properties;
-    }
 
     public HelmetDetectionResponse detect(MultipartFile image, String requestAccessToken) {
         if (image == null || image.isEmpty()) {

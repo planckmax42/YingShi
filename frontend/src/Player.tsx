@@ -17,6 +17,13 @@ type UploadedFrame = {
   objectUri: string;
 };
 
+type FrameCaptureLog = {
+  id: number;
+  time: string;
+  message: string;
+  detail?: unknown;
+};
+
 const CAMERA_ID = "SITE_02_HQ";
 const FRAME_SIGNATURE_WIDTH = 32;
 const FRAME_SIGNATURE_HEIGHT = 18;
@@ -24,11 +31,46 @@ const FRAME_CHANGE_THRESHOLD = 8;
 const FORCE_SAMPLE_INTERVAL_MS = 10_000;
 const FRAME_VALIDATION_WIDTH = 32;
 const FRAME_VALIDATION_HEIGHT = 18;
-const MIN_FRAME_AVERAGE_LUMA = 8;
-const MIN_FRAME_LUMA_VARIANCE = 5;
+const MIN_FRAME_AVERAGE_LUMA = 1;
+const MIN_FRAME_LUMA_VARIANCE = 0;
 const defaultEzopenAccessToken =
   ((import.meta as any).env?.VITE_EZOPEN_ACCESS_TOKEN as string | undefined) ||
   "";
+const apiBaseUrl =
+  ((import.meta as any).env?.VITE_API_BASE_URL as string | undefined)?.replace(
+    /\/+$/,
+    "",
+  ) || "";
+const frameCaptureLogListeners = new Set<(log: FrameCaptureLog) => void>();
+let frameCaptureLogId = 0;
+
+const emitFrameCaptureLog = (message: string, detail?: unknown) => {
+  const log = {
+    id: ++frameCaptureLogId,
+    time: new Date().toLocaleTimeString("zh-CN", { hour12: false }),
+    message,
+    detail,
+  };
+
+  console.warn(`[frame-capture] ${message}`, detail ?? "");
+  frameCaptureLogListeners.forEach((listener) => listener(log));
+};
+
+const formatFrameCaptureLogDetail = (detail: unknown) => {
+  if (detail === undefined) {
+    return "";
+  }
+
+  if (typeof detail === "string") {
+    return detail;
+  }
+
+  try {
+    return JSON.stringify(detail);
+  } catch {
+    return String(detail);
+  }
+};
 
 const loadImageFromBlob = (imageBlob: Blob) => {
   return new Promise<HTMLImageElement>((resolve, reject) => {
@@ -60,6 +102,74 @@ const canvasToJpegBlob = (canvas: HTMLCanvasElement) => {
       "image/jpeg",
       0.85,
     );
+  });
+};
+
+const base64ToBlob = (base64Image: string) => {
+  const trimmedImage = base64Image.trim();
+  const dataUrlMatch = trimmedImage.match(/^data:([^;]+);base64,(.*)$/);
+  const mimeType = dataUrlMatch?.[1] || "image/jpeg";
+  const rawBase64 = dataUrlMatch ? dataUrlMatch[2] : trimmedImage;
+  const byteString = window.atob(rawBase64);
+  const bytes = new Uint8Array(byteString.length);
+
+  for (let index = 0; index < byteString.length; index += 1) {
+    bytes[index] = byteString.charCodeAt(index);
+  }
+
+  return new Blob([bytes], { type: mimeType });
+};
+
+const extractCapturePictureBase64 = (payload: unknown) => {
+  if (!payload || typeof payload !== "object") {
+    return "";
+  }
+
+  const captureInfo = payload as {
+    base64?: unknown;
+    data?: { base64?: unknown };
+  };
+  const base64 = captureInfo.data?.base64 ?? captureInfo.base64;
+  return typeof base64 === "string" ? base64 : "";
+};
+
+const capturePlayerFrameBlobFromSdk = (ezPlayer: any) => {
+  return new Promise<Blob>((resolve, reject) => {
+    if (typeof ezPlayer.capturePicture !== "function") {
+      reject(new Error("当前播放器不支持 SDK 截图"));
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      reject(new Error("SDK 截图超时"));
+    }, 5000);
+
+    try {
+      ezPlayer.capturePicture(
+        "default",
+        (payload: unknown) => {
+          window.clearTimeout(timeoutId);
+          emitFrameCaptureLog("sdk capturePicture callback", payload);
+
+          try {
+            const base64Image = extractCapturePictureBase64(payload);
+            if (!base64Image) {
+              reject(new Error("SDK 截图未返回 base64 图片"));
+              return;
+            }
+            resolve(base64ToBlob(base64Image));
+          } catch (error) {
+            reject(
+              error instanceof Error ? error : new Error("SDK 截图解析失败"),
+            );
+          }
+        },
+        false,
+      );
+    } catch (error) {
+      window.clearTimeout(timeoutId);
+      reject(error instanceof Error ? error : new Error("SDK 截图失败"));
+    }
   });
 };
 
@@ -139,6 +249,24 @@ const getElementSize = (element: HTMLCanvasElement | HTMLVideoElement) => {
   return { width: element.videoWidth, height: element.videoHeight };
 };
 
+const describeFrameSource = (
+  element: HTMLCanvasElement | HTMLVideoElement,
+  index: number,
+) => {
+  const rect = element.getBoundingClientRect();
+  const { width, height } = getElementSize(element);
+  return {
+    index,
+    tag: element.tagName.toLowerCase(),
+    cssWidth: Math.round(rect.width),
+    cssHeight: Math.round(rect.height),
+    sourceWidth: width,
+    sourceHeight: height,
+    area: getElementArea(element),
+    className: element.className,
+  };
+};
+
 const getFrameStats = (
   source: HTMLCanvasElement | HTMLVideoElement,
   width: number,
@@ -203,12 +331,23 @@ const captureVisiblePlayerFrameBlob = async () => {
     .sort((left, right) => getElementArea(right) - getElementArea(left));
 
   if (sources.length === 0) {
+    emitFrameCaptureLog("no canvas/video source found in #player-container");
     throw new Error("未找到可抽帧的视频画面");
   }
 
-  for (const source of sources) {
+  emitFrameCaptureLog(
+    "candidate sources",
+    sources.map((source, index) => describeFrameSource(source, index)),
+  );
+
+  for (const [index, source] of sources.entries()) {
     const { width, height } = getElementSize(source);
     const stats = getFrameStats(source, width, height);
+    emitFrameCaptureLog("source stats", {
+      ...describeFrameSource(source, index),
+      averageLuma: Number(stats.averageLuma.toFixed(2)),
+      variance: Number(stats.variance.toFixed(2)),
+    });
     if (
       stats.averageLuma < MIN_FRAME_AVERAGE_LUMA ||
       stats.variance < MIN_FRAME_LUMA_VARIANCE
@@ -264,6 +403,11 @@ const validateFrameBlob = async (imageBlob: Blob) => {
   }
   const averageLuma = lumaTotal / pixelCount;
   const variance = lumaSquaredTotal / pixelCount - averageLuma * averageLuma;
+  emitFrameCaptureLog("encoded blob stats", {
+    averageLuma: Number(averageLuma.toFixed(2)),
+    variance: Number(variance.toFixed(2)),
+    size: imageBlob.size,
+  });
   if (averageLuma < MIN_FRAME_AVERAGE_LUMA || variance < MIN_FRAME_LUMA_VARIANCE) {
     throw new Error("当前视频帧为空，已跳过本次抽帧");
   }
@@ -276,7 +420,7 @@ const uploadFrameObject = async (imageBlob: Blob, capturedAt: string) => {
   formData.append("capturedAt", capturedAt);
   formData.append("image", imageBlob, "frame.jpg");
 
-  const response = await fetch("http://127.0.0.1:8088/api/frames/upload", {
+  const response = await fetch(`${apiBaseUrl}/api/frames/upload`, {
     method: "POST",
     body: formData,
   });
@@ -286,6 +430,7 @@ const uploadFrameObject = async (imageBlob: Blob, capturedAt: string) => {
     throw new Error(result.message || "抽帧图片上传失败");
   }
 
+  emitFrameCaptureLog("frame upload result", result);
   return result as UploadedFrame;
 };
 
@@ -295,9 +440,13 @@ const Player = () => {
   const [frameDetectionEnabled, setFrameDetectionEnabled] = useState(false);
   const [detectionSummary, setDetectionSummary] =
     useState<HelmetDetectionSummary | null>(null);
+  const [frameCaptureLogs, setFrameCaptureLogs] = useState<FrameCaptureLog[]>(
+    [],
+  );
   const player = useRef<any>(null);
   const frameDetectionTimerRef = useRef<number | null>(null);
   const detectionInFlightRef = useRef(false);
+  const firstFrameDisplayedRef = useRef(false);
   const lastFrameSignatureRef = useRef<Uint8ClampedArray | null>(null);
   const lastFrameSubmittedAtRef = useRef(0);
   const urlRef = useRef<HTMLInputElement>(null);
@@ -341,6 +490,10 @@ const Player = () => {
         player.current.destroy();
         player.current = null;
       }
+
+      firstFrameDisplayedRef.current = false;
+      lastFrameSignatureRef.current = null;
+      lastFrameSubmittedAtRef.current = 0;
 
       player.current = new EZUIKitPlayer({
         id: "player-container",
@@ -410,6 +563,7 @@ const Player = () => {
       player.current.eventEmitter.on(
         EZUIKitPlayer.EVENTS.firstFrameDisplay,
         () => {
+          firstFrameDisplayedRef.current = true;
           console.log("firstFrameDisplay ");
         },
       );
@@ -505,8 +659,22 @@ const Player = () => {
     if (!player.current) {
       throw new Error("播放器未初始化");
     }
+    if (!firstFrameDisplayedRef.current) {
+      throw new Error("视频首帧尚未渲染，请等画面出现后再抽帧检测");
+    }
 
-    return validateFrameBlob(await captureVisiblePlayerFrameBlob());
+    try {
+      emitFrameCaptureLog("try sdk capturePicture");
+      return validateFrameBlob(
+        await capturePlayerFrameBlobFromSdk(player.current),
+      );
+    } catch (error) {
+      emitFrameCaptureLog(
+        "sdk capturePicture failed, fallback to DOM canvas",
+        error instanceof Error ? error.message : String(error),
+      );
+      return validateFrameBlob(await captureVisiblePlayerFrameBlob());
+    }
   }, []);
 
   const detectCurrentFrame = useCallback(async () => {
@@ -535,7 +703,7 @@ const Player = () => {
       const accessToken = accessTokenRef.current?.value.trim();
       const capturedAt = new Date().toISOString();
       const uploadedFrame = await uploadFrameObject(imageBlob, capturedAt);
-      const response = await fetch("http://127.0.0.1:8088/api/frames", {
+      const response = await fetch(`${apiBaseUrl}/api/frames`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -559,6 +727,7 @@ const Player = () => {
         throw new Error(result.message || "抽帧任务提交失败");
       }
 
+      emitFrameCaptureLog("frame submit result", result);
       setDetectionSummary({
         code: "QUEUED",
         msg: `抽帧已入队 ${result.frameId}`,
@@ -585,6 +754,8 @@ const Player = () => {
       window.clearInterval(frameDetectionTimerRef.current);
       frameDetectionTimerRef.current = null;
     }
+    lastFrameSignatureRef.current = null;
+    lastFrameSubmittedAtRef.current = 0;
     setFrameDetectionEnabled(false);
   }, []);
 
@@ -626,7 +797,14 @@ const Player = () => {
   }, [frameDetectionEnabled, startFrameDetection, stopFrameDetection]);
 
   useEffect(() => {
+    const handleFrameCaptureLog = (log: FrameCaptureLog) => {
+      setFrameCaptureLogs((currentLogs) => [log, ...currentLogs].slice(0, 30));
+    };
+
+    frameCaptureLogListeners.add(handleFrameCaptureLog);
+
     return () => {
+      frameCaptureLogListeners.delete(handleFrameCaptureLog);
       if (frameDetectionTimerRef.current !== null) {
         window.clearInterval(frameDetectionTimerRef.current);
       }
@@ -850,14 +1028,19 @@ const Player = () => {
                     {detectionSummary ? (
                       <article
                         className={`alarm-item ${
-                          detectionSummary.hasViolation ? "critical" : ""
+                          detectionSummary.hasViolation ||
+                          detectionSummary.code === "LOCAL_ERROR"
+                            ? "critical"
+                            : ""
                         }`}
                       >
                         <div className="alarm-row">
                           <span>
-                            {detectionSummary.hasViolation
-                              ? "AI检测违规"
-                              : "AI检测完成"}
+                            {detectionSummary.code === "LOCAL_ERROR"
+                              ? "AI检测异常"
+                              : detectionSummary.hasViolation
+                                ? "AI检测违规"
+                                : "AI检测完成"}
                           </span>
                           <time>{detectionSummary.code}</time>
                         </div>
@@ -902,6 +1085,35 @@ const Player = () => {
                       </div>
                       <p>全系统参数校验通过，运行状态良好</p>
                     </article>
+                  </div>
+                  <div className="frame-log-panel">
+                    <div className="frame-log-header">
+                      <h3>抽帧日志</h3>
+                      <button
+                        className="tool-button secondary compact"
+                        type="button"
+                        onClick={() => setFrameCaptureLogs([])}
+                      >
+                        清空
+                      </button>
+                    </div>
+                    <div className="frame-log-list">
+                      {frameCaptureLogs.length > 0 ? (
+                        frameCaptureLogs.map((log) => (
+                          <article className="frame-log-item" key={log.id}>
+                            <div>
+                              <time>{log.time}</time>
+                              <strong>{log.message}</strong>
+                            </div>
+                            {log.detail !== undefined ? (
+                              <pre>{formatFrameCaptureLogDetail(log.detail)}</pre>
+                            ) : null}
+                          </article>
+                        ))
+                      ) : (
+                        <p>暂无抽帧日志</p>
+                      )}
+                    </div>
                   </div>
                   <div className="parameter-panel">
                     <h3>实时识别参数</h3>

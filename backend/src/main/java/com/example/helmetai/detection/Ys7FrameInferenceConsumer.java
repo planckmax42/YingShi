@@ -2,6 +2,7 @@ package com.example.helmetai.detection;
 
 import java.util.Base64;
 
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -13,6 +14,7 @@ import com.example.helmetai.storage.FrameStagingStorage;
 
 
 @Service
+@RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "frame-pipeline.inference", name = "provider", havingValue = "ys7", matchIfMissing = true)
 class Ys7FrameInferenceConsumer implements FrameInferenceConsumer {
 
@@ -22,16 +24,6 @@ class Ys7FrameInferenceConsumer implements FrameInferenceConsumer {
     private final FrameStagingStorage stagingStorage;
     private final FrameObjectStorage objectStorage;
     private final HelmetDetectionService helmetDetectionService;
-
-    Ys7FrameInferenceConsumer(
-            FrameStagingStorage stagingStorage,
-            FrameObjectStorage objectStorage,
-            HelmetDetectionService helmetDetectionService
-    ) {
-        this.stagingStorage = stagingStorage;
-        this.objectStorage = objectStorage;
-        this.helmetDetectionService = helmetDetectionService;
-    }
 
     @Override
     public void consume(FrameDetectionTask task) {

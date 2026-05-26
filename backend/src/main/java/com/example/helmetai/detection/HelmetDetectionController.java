@@ -1,6 +1,7 @@
 package com.example.helmetai.detection;
 
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -13,14 +14,11 @@ import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/helmet")
-@CrossOrigin(origins = {"http://127.0.0.1:5173", "http://localhost:5173"})
+@RequiredArgsConstructor
+@CrossOrigin(originPatterns = {"http://127.0.0.1:*", "http://localhost:*"})
 public class HelmetDetectionController {
 
     private final HelmetDetectionService helmetDetectionService;
-
-    public HelmetDetectionController(HelmetDetectionService helmetDetectionService) {
-        this.helmetDetectionService = helmetDetectionService;
-    }
 
     @PostMapping(value = "/detect", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public HelmetDetectionResponse detectByFile(

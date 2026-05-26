@@ -4,6 +4,9 @@ import java.time.OffsetDateTime;
 import java.util.Base64;
 import java.util.UUID;
 
+import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.http.HttpStatus;
@@ -19,8 +22,10 @@ import com.example.helmetai.storage.FrameStagingStorage;
 import com.example.helmetai.storage.StoredFrame;
 
 @Service
+@RequiredArgsConstructor
 public class FrameSubmitService {
 
+    private static final Logger logger = LoggerFactory.getLogger(FrameSubmitService.class);
     private static final int MAX_IMAGE_BYTES = 2 * 1024 * 1024;
     private static final String STORAGE_OBJECT = "object";
     private static final String STORAGE_STAGING = "staging";
@@ -30,18 +35,6 @@ public class FrameSubmitService {
     private final RabbitTemplate rabbitTemplate;
     private final FramePipelineProperties properties;
 
-    public FrameSubmitService(
-            FrameStagingStorage stagingStorage,
-            FrameObjectStorage objectStorage,
-            RabbitTemplate rabbitTemplate,
-            FramePipelineProperties properties
-    ) {
-        this.stagingStorage = stagingStorage;
-        this.objectStorage = objectStorage;
-        this.rabbitTemplate = rabbitTemplate;
-        this.properties = properties;
-    }
-
     public FrameUploadResponse upload(MultipartFile image, String cameraId, OffsetDateTime capturedAt) {
         if (!StringUtils.hasText(cameraId)) {
             throw new HelmetDetectionException(HttpStatus.BAD_REQUEST, "cameraId 不能为空");
@@ -50,6 +43,13 @@ public class FrameSubmitService {
         OffsetDateTime resolvedCapturedAt = capturedAt == null ? OffsetDateTime.now() : capturedAt;
         String frameId = UUID.randomUUID().toString();
         StoredFrame storedFrame = objectStorage.save(frameId, cameraId, resolvedCapturedAt, imageBytes);
+        logger.info(
+                "frame uploaded frameId={} cameraId={} objectKey={} objectUri={}",
+                frameId,
+                cameraId,
+                storedFrame.objectKey(),
+                storedFrame.objectUri()
+        );
 
         return new FrameUploadResponse(
                 frameId,
@@ -80,6 +80,15 @@ public class FrameSubmitService {
         try {
             var rabbit = properties.getRabbit();
             rabbitTemplate.convertAndSend(rabbit.getExchange(), rabbit.getRoutingKey(), task);
+            logger.info(
+                    "frame queued frameId={} cameraId={} storage={} objectKey={} objectUri={} queue={}",
+                    frameId,
+                    request.cameraId(),
+                    submittedFrame.storage(),
+                    submittedFrame.storedFrame().objectKey(),
+                    submittedFrame.storedFrame().objectUri(),
+                    rabbit.getQueue()
+            );
         } catch (AmqpException ex) {
             if (STORAGE_STAGING.equals(submittedFrame.storage())) {
                 stagingStorage.deleteQuietly(submittedFrame.storedFrame().objectKey());

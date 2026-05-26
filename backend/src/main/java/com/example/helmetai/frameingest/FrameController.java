@@ -3,6 +3,7 @@ package com.example.helmetai.frameingest;
 import jakarta.validation.Valid;
 import java.time.OffsetDateTime;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -16,14 +17,11 @@ import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/frames")
-@CrossOrigin(origins = {"http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1:5174", "http://localhost:5174"})
+@RequiredArgsConstructor
+@CrossOrigin(originPatterns = {"http://127.0.0.1:*", "http://localhost:*"})
 public class FrameController {
 
     private final FrameSubmitService frameSubmitService;
-
-    public FrameController(FrameSubmitService frameSubmitService) {
-        this.frameSubmitService = frameSubmitService;
-    }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public FrameAcceptedResponse submit(@Valid @RequestBody FrameSubmitRequest request) {

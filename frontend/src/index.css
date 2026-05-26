@@ -627,6 +627,96 @@ button:disabled {
   margin-top: 12px;
 }
 
+.frame-log-panel {
+  display: flex;
+  min-height: 160px;
+  max-height: 260px;
+  flex: 0 0 auto;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+  background: #0f172a;
+}
+
+.frame-log-header {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 0 12px;
+}
+
+.frame-log-header h3 {
+  margin: 0;
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.frame-log-list {
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 10px;
+}
+
+.frame-log-list > p {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.frame-log-item {
+  display: grid;
+  gap: 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 7px 0;
+}
+
+.frame-log-item:first-child {
+  padding-top: 0;
+}
+
+.frame-log-item div {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.frame-log-item time {
+  flex: 0 0 auto;
+  color: #38bdf8;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.frame-log-item strong {
+  overflow: hidden;
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.frame-log-item pre {
+  max-height: 76px;
+  overflow: auto;
+  margin: 0;
+  color: #cbd5e1;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 10px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
 .parameter-panel {
   flex: 0 0 auto;
   border-top: 1px solid var(--border);
