@@ -420,13 +420,36 @@ const uploadFrameObject = async (imageBlob: Blob, capturedAt: string) => {
   formData.append("capturedAt", capturedAt);
   formData.append("image", imageBlob, "frame.jpg");
 
-  const response = await fetch(`${apiBaseUrl}/api/frames/upload`, {
-    method: "POST",
-    body: formData,
+  const uploadUrl = `${apiBaseUrl}/api/frames/upload`;
+  emitFrameCaptureLog("frame upload request", {
+    url: uploadUrl,
+    size: imageBlob.size,
+    type: imageBlob.type,
   });
-  const result = await response.json();
+
+  let response: Response;
+  try {
+    response = await fetch(uploadUrl, {
+      method: "POST",
+      body: formData,
+    });
+  } catch (error) {
+    emitFrameCaptureLog(
+      "frame upload network error",
+      error instanceof Error ? error.message : String(error),
+    );
+    throw error;
+  }
+
+  const result = await response.json().catch(() => ({
+    message: `抽帧图片上传失败，HTTP ${response.status}`,
+  }));
 
   if (!response.ok) {
+    emitFrameCaptureLog("frame upload failed", {
+      status: response.status,
+      result,
+    });
     throw new Error(result.message || "抽帧图片上传失败");
   }
 

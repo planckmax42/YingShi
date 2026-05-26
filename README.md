@@ -13,6 +13,11 @@ pnpm install
 pnpm dev --host 127.0.0.1
 ```
 
+The frontend calls `/api` by default. In local development, Vite proxies `/api`
+to `http://127.0.0.1:8088`. In production, configure your web server to proxy
+`/api` to the Spring Boot backend, or build with `VITE_API_BASE_URL` set to the
+public backend origin.
+
 ## Backend
 
 ```bash
@@ -23,6 +28,13 @@ export ALIYUN_OSS_ACCESS_KEY_ID="your_access_key_id"
 export ALIYUN_OSS_ACCESS_KEY_SECRET="your_access_key_secret"
 export ALIYUN_OSS_BUCKET="your_bucket"
 mvn spring-boot:run
+```
+
+If the frontend and backend use different origins in production, also allow the
+frontend origin:
+
+```bash
+export APP_CORS_ALLOWED_ORIGIN_PATTERNS="https://your-frontend-domain.com"
 ```
 
 The backend connects to local RabbitMQ at `127.0.0.1:5672` by default.

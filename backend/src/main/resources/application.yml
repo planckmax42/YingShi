@@ -1,6 +1,10 @@
 server:
   port: 8088
 
+app:
+  cors:
+    allowed-origin-patterns: ${APP_CORS_ALLOWED_ORIGIN_PATTERNS:http://127.0.0.1:*,http://localhost:*}
+
 helmet-ai:
   endpoint: https://open.ys7.com/api/lapp/intelligence/target/analysis
   access-token: ${YS7_ACCESS_TOKEN:${HELMET_AI_ACCESS_TOKEN:}}

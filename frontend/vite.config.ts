@@ -11,19 +11,12 @@ export default defineConfig(((env: ConfigEnv) => {
 
   return {
     server: {
-      //   proxy: {
-      //     '/api': {
-      //       target: 'http://localhost:8080',
-      //       changeOrigin: true,
-      //       // rewrite: path => path.replace(/^\/api/, '')
-      //     },
-      //     // 图片上传
-      //     '/images': {
-      //       target: 'http://localhost:8080',
-      //       changeOrigin: true,
-      //       // rewrite: path => path.replace(/^\/api/, '')
-      //     },
-      //   },
+      proxy: {
+        "/api": {
+          target: "http://127.0.0.1:8088",
+          changeOrigin: true,
+        },
+      },
     },
     // css: {
     //   postcss: {
